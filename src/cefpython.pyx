@@ -837,6 +837,7 @@ def CreateBrowserSync(windowInfo=None,
     cdef cpp_bool customRequestContext = False
     cdef CefRequestContextSettings cefRequestContextSettings
     cdef CefString* cefRequestContextCachePath
+    cdef CefRefPtr[CefPythonContextHandler] cefPythonContextHandler
     if requestContextCachePath:
         cefRequestContextSettings.persist_session_cookies = 1
         cefRequestContextCachePath = new CefString(
@@ -845,10 +846,15 @@ def CreateBrowserSync(windowInfo=None,
         del cefRequestContextCachePath
         cefRequestContext = CefPythonCreateRequestContext(
                 cefRequestContextSettings,
-                <CefRefPtr[CefRequestContextHandler]?>requestContextHandler)
+                <CefRefPtr[CefRequestContextHandler]?>requestContextHandler,
+                cefPythonContextHandler, 20000)
         customRequestContext = True
         Debug("CreateBrowserSync(): custom request context: "
               + str(requestContextCachePath))
+        if cefPythonContextHandler.get()\
+                and not cefPythonContextHandler.get().initialized_:
+            Debug("CreateBrowserSync(): request context not initialized "
+                  "after 20s, browser creation will likely fail")
     elif g_applicationSettings["unique_request_context_per_browser"]:
         cefRequestContext = CefRequestContext.CreateContext(
                 CefRequestContext.GetGlobalContext(),

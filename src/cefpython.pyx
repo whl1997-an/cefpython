@@ -239,7 +239,8 @@ cdef extern from *:
 # cannot cimport *, that would cause name conflicts with constants
 # noinspection PyUnresolvedReferences
 from cef_types cimport (
-    CefSettings, CefBrowserSettings, CefRect, CefSize, CefPoint,
+    CefSettings, CefBrowserSettings, CefRequestContextSettings,
+    CefRect, CefSize, CefPoint,
     CefKeyEvent, CefMouseEvent, CefScreenInfo,
     PathKey, PK_DIR_EXE, PK_DIR_MODULE,
     cef_log_severity_t,
@@ -733,6 +734,7 @@ def CreateBrowserSync(windowInfo=None,
                       browserSettings=None,
                       navigateUrl="",
                       window_title="",
+                      requestContextCachePath=None,
                       **kwargs):
     # Alternative names for existing parameters
     if "window_info" in kwargs:
@@ -744,6 +746,9 @@ def CreateBrowserSync(windowInfo=None,
     if "url" in kwargs:
         navigateUrl = kwargs["url"]
         del kwargs["url"]
+    if "request_context_cache_path" in kwargs:
+        requestContextCachePath = kwargs["request_context_cache_path"]
+        del kwargs["request_context_cache_path"]
     for kwarg in kwargs:
         raise Exception("Invalid argument: "+kwarg)
 
@@ -829,7 +834,22 @@ def CreateBrowserSync(windowInfo=None,
     cdef CefRefPtr[RequestContextHandler] requestContextHandler =\
             <CefRefPtr[RequestContextHandler]?>new RequestContextHandler(
                     cefBrowser)
-    if g_applicationSettings["unique_request_context_per_browser"]:
+    cdef cpp_bool customRequestContext = False
+    cdef CefRequestContextSettings cefRequestContextSettings
+    cdef CefString* cefRequestContextCachePath
+    if requestContextCachePath:
+        cefRequestContextSettings.persist_session_cookies = 1
+        cefRequestContextCachePath = new CefString(
+                &cefRequestContextSettings.cache_path)
+        PyToCefStringPointer(requestContextCachePath, cefRequestContextCachePath)
+        del cefRequestContextCachePath
+        cefRequestContext = CefPythonCreateRequestContext(
+                cefRequestContextSettings,
+                <CefRefPtr[CefRequestContextHandler]?>requestContextHandler)
+        customRequestContext = True
+        Debug("CreateBrowserSync(): custom request context: "
+              + str(requestContextCachePath))
+    elif g_applicationSettings["unique_request_context_per_browser"]:
         cefRequestContext = CefRequestContext.CreateContext(
                 CefRequestContext.GetGlobalContext(),
                 <CefRefPtr[CefRequestContextHandler]?>requestContextHandler)
@@ -869,7 +889,8 @@ def CreateBrowserSync(windowInfo=None,
             copy.deepcopy(browserSettings[key])
 
     # Request context - part 2/2.
-    if g_applicationSettings["unique_request_context_per_browser"]:
+    if customRequestContext\
+            or g_applicationSettings["unique_request_context_per_browser"]:
         requestContextHandler.get().SetBrowser(cefBrowser)
     else:
         if createSharedRequestContext:

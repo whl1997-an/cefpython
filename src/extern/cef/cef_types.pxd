@@ -83,7 +83,8 @@ cdef extern from "include/internal/cef_types.h":
         int y
 
     ctypedef struct CefRequestContextSettings:
-        pass
+        cef_string_t cache_path
+        int persist_session_cookies
 
     ctypedef enum cef_log_severity_t:
         LOGSEVERITY_DEFAULT,
